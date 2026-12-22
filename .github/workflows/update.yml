@@ -1,4 +1,4 @@
-name: update-freshgram
+name: update-exdesktop
 
 on:
   schedule:
@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: "Update even if the upstream revision is unchanged"
+        description: "Update even if the upstream release is unchanged"
         type: boolean
         default: false
 
 concurrency:
-  group: update-freshgram
+  group: update-exdesktop
   cancel-in-progress: true
 
 permissions:
@@ -33,34 +33,43 @@ jobs:
           extra_nix_config: |
             extra-experimental-features = nix-command flakes
 
-      - name: Get upstream revision
+      - name: Get latest upstream release
         id: upstream
         run: |
-          rev=$(git ls-remote https://github.com/Snowy-Fluffy/freshGram.git refs/heads/main | cut -f1)
+          release=$(curl -fsSL https://api.github.com/repos/metawka/exDesktop/releases/latest)
+          tag=$(jq -r .tag_name <<<"$release")
+          test -n "$tag"
+          test "$tag" != "null"
+
+          rev=$(git ls-remote --tags https://github.com/metawka/exDesktop.git "refs/tags/$tag^{}" | cut -f1)
+          if [ -z "$rev" ]; then
+            rev=$(git ls-remote --tags https://github.com/metawka/exDesktop.git "refs/tags/$tag" | cut -f1)
+          fi
           test -n "$rev"
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
 
-      - name: Get current revision
+      - name: Get current version and revision
         id: current
         run: |
+          version=$(sed -n 's/.*version = "\([^"]*\)".*/\1/p' default.nix | head -1)
           rev=$(sed -n 's/.*rev = "\([^"]*\)".*/\1/p' default.nix | head -1)
+          test -n "$version"
           test -n "$rev"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
 
       - name: Update revision, version and hash
         id: update
-        if: github.event_name == 'workflow_dispatch' && inputs.force || steps.upstream.outputs.rev != steps.current.outputs.rev
+        if: (github.event_name == 'workflow_dispatch' && inputs.force) || steps.upstream.outputs.rev != steps.current.outputs.rev || steps.upstream.outputs.version != steps.current.outputs.version
         run: |
           rev="${{ steps.upstream.outputs.rev }}"
-
-          version=$(curl -fsSL \
-            "https://raw.githubusercontent.com/Snowy-Fluffy/freshGram/$rev/Telegram/build/version" \
-            | awk '$1 == "AppVersionStr" { print $2; exit }')
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          version="${{ steps.upstream.outputs.version }}"
 
           nix run nixpkgs#nix-prefetch-git -- \
-            --url https://github.com/Snowy-Fluffy/freshGram.git \
+            --url https://github.com/metawka/exDesktop.git \
             --rev "$rev" \
             --fetch-submodules \
             --quiet > /tmp/prefetch.json
@@ -75,20 +84,20 @@ jobs:
           git diff -- default.nix
 
       - name: Create or update pull request
-        if: github.event_name == 'workflow_dispatch' && inputs.force || steps.upstream.outputs.rev != steps.current.outputs.rev
+        if: (github.event_name == 'workflow_dispatch' && inputs.force) || steps.upstream.outputs.rev != steps.current.outputs.rev || steps.upstream.outputs.version != steps.current.outputs.version
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.UPDATE_TOKEN }}
           base: ${{ github.event.repository.default_branch }}
-          branch: update/freshgram
+          branch: update/exdesktop
           delete-branch: true
-          title: "freshGram: update to ${{ steps.update.outputs.version }} (${{ steps.upstream.outputs.rev }})"
-          commit-message: "freshGram: update to ${{ steps.update.outputs.version }} (${{ steps.upstream.outputs.rev }})"
+          title: "exDesktop: update to ${{ steps.upstream.outputs.tag }}"
+          commit-message: "exDesktop: update to ${{ steps.upstream.outputs.tag }} (${{ steps.upstream.outputs.rev }})"
           body: |
-            Version: `${{ steps.update.outputs.version }}`
+            Version: `${{ steps.upstream.outputs.version }}`
+
+            Upstream release:
+            https://github.com/metawka/exDesktop/releases/tag/${{ steps.upstream.outputs.tag }}
 
             Upstream commit:
-            https://github.com/Snowy-Fluffy/freshGram/commit/${{ steps.upstream.outputs.rev }}
-
-            Compare:
-            https://github.com/Snowy-Fluffy/freshGram/compare/${{ steps.current.outputs.rev }}...${{ steps.upstream.outputs.rev }}
+            https://github.com/metawka/exDesktop/commit/${{ steps.upstream.outputs.rev }}

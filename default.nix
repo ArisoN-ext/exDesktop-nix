@@ -7,6 +7,9 @@
   ninja,
   python3,
   qtshadertools,
+  rustPlatform,
+  cargo,
+  rustc,
   tdlib,
   tg_owt,
   qtbase,
@@ -28,7 +31,12 @@
   boost,
   ada,
   pango,
+  libpulseaudio,
   tlottie,
+  tinyasr,
+  tinylid,
+  tmath,
+  tmarkdown,
   libfido2,
   libavif ? null,
   libheif ? null,
@@ -50,20 +58,61 @@
 }:
 
 let
+  pythonEnv = python3.withPackages (
+    ps: with ps; [
+      beautifulsoup4
+      certifi
+      h2
+      httpx
+      lxml
+      packaging
+      pillow
+      pyyaml
+      requests
+    ]
+  );
+  pythonSitePackages = "${pythonEnv}/lib/${pythonEnv.libPrefix}/site-packages";
+
+  installPythonRuntime = src: runtimeDir: ''
+    mkdir -p ${runtimeDir}/python
+    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/python ${runtimeDir}/python/extera
+    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/tgws ${runtimeDir}/python/tgws
+    chmod -R u+w ${runtimeDir}/python/extera ${runtimeDir}/python/tgws
+    ln -s ${pythonSitePackages} ${runtimeDir}/python/site-packages
+    ln -s ${pythonSitePackages} ${runtimeDir}/python/tgws/lib
+    mkdir -p ${runtimeDir}/python311
+    ln -s ${pythonEnv}/lib ${runtimeDir}/python311/lib
+  '';
+
   unwrapped = stdenv.mkDerivation (finalAttrs: {
-    pname = "freshGram-unwrapped";
-    version = "7.6.0";
+    pname = "exDesktop-unwrapped";
+    version = "7.5.3.1";
 
     src = fetchFromGitHub {
-      owner = "Snowy-Fluffy";
-      repo = "freshGram";
-      rev = "573a189793c77d277cbc6cbf94d0e447abd10560";
-      hash = "sha256-BMinXF9nIAommiF6GuaavMlPmmkHPmWV50/MoR+rOwA=";
+      owner = "metawka";
+      repo = "exDesktop";
+      rev = "6f975dd42b03b012fa8c62be7e5ca176c907331a";
+      hash = "sha256-nFVggAP4Np5MoulEjXTgefxyjteLggKRzpTWRyvQZKM=";
       fetchSubmodules = true;
+    };
+
+    cargoRoot = "Telegram/ThirdParty/twidget/rust";
+
+    cargoDeps = rustPlatform.fetchCargoVendor {
+      inherit (finalAttrs)
+        pname
+        version
+        src
+        cargoRoot
+        ;
+      hash = "sha256-NAjFvRuwebJ3sWVNhnEfyzBa3i8MTFG3lHJ7f3Keqb4=";
     };
 
     nativeBuildInputs = [
       pkg-config
+      cargo
+      rustc
+      rustPlatform.cargoSetupHook
       cmake
       ninja
       python3
@@ -78,6 +127,7 @@ let
     ];
 
     buildInputs = [
+      python3
       qtbase
       qtsvg
       lz4
@@ -95,6 +145,10 @@ let
       libfido2
       (tdlib.override { tde2eOnly = true; })
       tlottie
+      tinyasr
+      tinylid
+      tmath
+      tmarkdown
       wallet-engine
     ]
     ++ lib.optionals stdenv.hostPlatform.isLinux [
@@ -103,6 +157,7 @@ let
       kcoreaddons
       hunspell
       pango
+      libpulseaudio
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
       apple-sdk_15
@@ -134,28 +189,35 @@ let
       runHook postInstall
     '';
 
+    postInstall =
+      lib.optionalString stdenv.hostPlatform.isLinux (installPythonRuntime finalAttrs.src "$out/bin")
+      + lib.optionalString stdenv.hostPlatform.isDarwin (
+        installPythonRuntime finalAttrs.src "$out/Applications/${finalAttrs.meta.mainProgram}.app/Contents/MacOS"
+      );
+
     passthru = {
       inherit tg_owt;
       updateScript = nix-update-script { };
     };
 
     meta = {
-      description = "Telegram Desktop fork: Better materialgram look + AyuGram features and more";
+      description = "Modified cross-platform Telegram Desktop client with Material Design 3, plugins, and AyuGram features";
       longDescription = ''
-        Telegram Desktop fork combining the materialgram look and customization
-        with the features of AyuGram Desktop.
+        exDesktop is a modified cross-platform Telegram Desktop client with
+        extended customization, Material Design 3, a compatible plugin system,
+        and AyuGram features.
       '';
-      homepage = "https://github.com/Snowy-Fluffy/freshGram";
-      changelog = "https://github.com/Snowy-Fluffy/freshGram/blob/${finalAttrs.src.rev}/changelog.txt";
+      homepage = "https://github.com/metawka/exDesktop";
+      changelog = "https://github.com/metawka/exDesktop/blob/${finalAttrs.src.rev}/changelog.txt";
       license = lib.licenses.gpl3Only;
       maintainers = with lib.maintainers; [ ];
       platforms = lib.platforms.all;
-      mainProgram = "freshGram";
+      mainProgram = "Telegram";
     };
   });
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "freshGram";
+  pname = "exDesktop";
   inherit (unwrapped) version meta passthru;
   inherit unwrapped;
 

@@ -1,4 +1,4 @@
-# freshGram-nix
+# exDesktop-nix
 
 ## Cache
 
@@ -14,16 +14,16 @@ nix.settings = {
 ## Usage
 
 ```bash
-nix build github:ArisoN-ext/freshGram-nix
-nix run github:ArisoN-ext/freshGram-nix
+nix build github:ArisoN-ext/exDesktop-nix
+nix run github:ArisoN-ext/exDesktop-nix
 ```
 
 ```nix
-inputs.freshGram-nix.url = "github:ArisoN-ext/freshGram-nix";
+inputs.exDesktop-nix.url = "github:ArisoN-ext/exDesktop-nix";
 ```
 
 ## Develop shell
 
 ```
-nix develop github:ArisoN-ext/freshGram-nix
+nix develop github:ArisoN-ext/exDesktop-nix
 ```
