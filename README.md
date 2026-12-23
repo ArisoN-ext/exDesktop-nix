@@ -2,12 +2,12 @@
 
 ## Cache
 
-https://freshgram-nix.cachix.org
+https://exdesktop-nix.cachix.org
 
 ```nix
 nix.settings = {
-  substituters = [ "https://freshgram-nix.cachix.org" ];
-  trusted-public-keys = [ "freshgram-nix.cachix.org-1:ecq4K1oaPvsfhbdVsaU8lp6jpCzGID3obEWF2wpfqZE=" ];
+  substituters = [ "https://exdesktop-nix.cachix.org" ];
+  trusted-public-keys = [ "exdesktop-nix.cachix.org-1:exba0YscrHfwNMaKsjbnlum0V9Yi2XrAvLG4uja+VRE=" ];
 };
 ```
 
