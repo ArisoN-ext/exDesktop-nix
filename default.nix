@@ -5,7 +5,7 @@
   pkg-config,
   cmake,
   ninja,
-  python3,
+  python311,
   qtshadertools,
   rustPlatform,
   cargo,
@@ -32,6 +32,7 @@
   ada,
   pango,
   libpulseaudio,
+  enchant_2,
   tlottie,
   tinyasr,
   tinylid,
@@ -58,7 +59,34 @@
 }:
 
 let
-  pythonEnv = python3.withPackages (
+  # Python 3.11 packages in recent nixpkgs may be marked broken through their
+  # test/doc-only dependencies (e.g. sphinx), so skip checks and docs for the
+  # runtime environment packages.
+  pythonPkgs = python311.override {
+    self = pythonPkgs;
+    packageOverrides =
+      pyfinal: pyprev:
+      lib.mapAttrs (
+        name: pkg:
+        if lib.isDerivation pkg && pkg ? overrideAttrs then
+          pkg.overrideAttrs (old: {
+            doCheck = false;
+            doInstallCheck = false;
+            checkInputs = [ ];
+            nativeCheckInputs = [ ];
+            installCheckInputs = [ ];
+            nativeInstallCheckInputs = [ ];
+            nativeBuildInputs = lib.filter (x: !(lib.hasInfix "sphinx" (x.name or ""))) (
+              old.nativeBuildInputs or [ ]
+            );
+            outputs = lib.remove "doc" (old.outputs or [ "out" ]);
+          })
+        else
+          pkg
+      ) pyprev;
+  };
+
+  pythonEnv = pythonPkgs.withPackages (
     ps: with ps; [
       beautifulsoup4
       certifi
@@ -74,10 +102,11 @@ let
   pythonSitePackages = "${pythonEnv}/lib/${pythonEnv.libPrefix}/site-packages";
 
   installPythonRuntime = src: runtimeDir: ''
-    mkdir -p ${runtimeDir}/python
-    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/python ${runtimeDir}/python/extera
-    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/tgws ${runtimeDir}/python/tgws
+    mkdir -p ${runtimeDir}/python/extera ${runtimeDir}/python/tgws
+    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/python/. ${runtimeDir}/python/extera/
+    cp -r --no-preserve=mode ${src}/Telegram/SourceFiles/exd/tgws/. ${runtimeDir}/python/tgws/
     chmod -R u+w ${runtimeDir}/python/extera ${runtimeDir}/python/tgws
+    ln -s ${pythonEnv}/bin ${runtimeDir}/python/bin
     ln -s ${pythonSitePackages} ${runtimeDir}/python/site-packages
     ln -s ${pythonSitePackages} ${runtimeDir}/python/tgws/lib
     mkdir -p ${runtimeDir}/python311
@@ -115,7 +144,7 @@ let
       rustPlatform.cargoSetupHook
       cmake
       ninja
-      python3
+      pythonPkgs
       qtshadertools
       git
     ]
@@ -127,7 +156,7 @@ let
     ];
 
     buildInputs = [
-      python3
+      pythonPkgs
       qtbase
       qtsvg
       lz4
@@ -174,6 +203,8 @@ let
       (lib.cmakeFeature "TDESKTOP_API_ID" "611335")
       (lib.cmakeFeature "TDESKTOP_API_HASH" "d524b414d21f4d37f08684c1df41ac9c")
       (lib.cmakeFeature "DESKTOP_APP_USE_PACKAGED" "ON")
+      (lib.cmakeFeature "DESKTOP_APP_DISABLE_AUTOUPDATE" "ON")
+      (lib.cmakeFeature "DESKTOP_APP_DISABLE_CRASH_REPORTS" "ON")
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
       (lib.cmakeFeature "CMAKE_Swift_COMPILER_TARGET" stdenv.hostPlatform.swift.triple)
@@ -211,7 +242,7 @@ let
       changelog = "https://github.com/metawka/exDesktop/blob/${finalAttrs.src.rev}/changelog.txt";
       license = lib.licenses.gpl3Only;
       maintainers = with lib.maintainers; [ ];
-      platforms = lib.platforms.all;
+      platforms = lib.platforms.linux;
       mainProgram = "Telegram";
     };
   });
@@ -241,19 +272,25 @@ stdenv.mkDerivation (finalAttrs: {
     glib-networking
   ];
 
-  qtWrapperArgs = lib.optionals (stdenv.hostPlatform.isLinux && withWebkit) [
+  qtWrapperArgs = lib.optionals stdenv.hostPlatform.isLinux [
     "--prefix"
     "LD_LIBRARY_PATH"
     ":"
-    (lib.makeLibraryPath [
-      geoclue2
-      webkitgtk_4_1
-    ])
+    (lib.makeLibraryPath (
+      [
+        geoclue2
+        enchant_2
+        libpulseaudio
+      ]
+      ++ lib.optionals withWebkit [
+        webkitgtk_4_1
+      ]
+    ))
   ];
 
   dontUnpack = true;
   dontWrapGApps = true;
-  dontWrapQtApps = stdenv.hostPlatform.isDarwin;
+  dontWrapQtApps = true;
 
   installPhase = ''
     runHook preInstall
@@ -270,6 +307,7 @@ stdenv.mkDerivation (finalAttrs: {
       wrapQtApp "$out/Applications/${finalAttrs.meta.mainProgram}.app/Contents/MacOS/${finalAttrs.meta.mainProgram}"
     ''
     + lib.optionalString stdenv.hostPlatform.isLinux ''
+      wrapQtApp "$out/bin/${finalAttrs.meta.mainProgram}"
       substituteInPlace $out/share/dbus-1/services/* \
         --replace-fail "$unwrapped" "$out"
     '';

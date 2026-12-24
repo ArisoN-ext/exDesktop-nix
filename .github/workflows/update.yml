@@ -35,8 +35,13 @@ jobs:
 
       - name: Get latest upstream release
         id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          release=$(curl -fsSL https://api.github.com/repos/metawka/exDesktop/releases/latest)
+          release=$(curl -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/metawka/exDesktop/releases/latest)
           tag=$(jq -r .tag_name <<<"$release")
           test -n "$tag"
           test "$tag" != "null"
@@ -68,7 +73,7 @@ jobs:
           rev="${{ steps.upstream.outputs.rev }}"
           version="${{ steps.upstream.outputs.version }}"
 
-          nix run nixpkgs#nix-prefetch-git -- \
+          nix run --inputs-from . nixpkgs#nix-prefetch-git -- \
             --url https://github.com/metawka/exDesktop.git \
             --rev "$rev" \
             --fetch-submodules \
@@ -79,7 +84,41 @@ jobs:
 
           sed -i "s|rev = \"[^\"]*\"|rev = \"$rev\"|" default.nix
           sed -i "s|version = \"[^\"]*\"|version = \"$version\"|" default.nix
-          sed -i "s|hash = \"[^\"]*\"|hash = \"$hash\"|" default.nix
+
+          update_hash() {
+            local target="$1"
+            local value="$2"
+            awk -v target="$target" -v value="$value" '
+              {
+                if ($0 ~ target) {
+                  found = 1
+                }
+                if (found && $0 ~ /hash = "[^"]*"/) {
+                  sub(/hash = "[^"]*"/, "hash = \"" value "\"")
+                  found = 0
+                }
+                print
+              }
+            ' default.nix > default.nix.tmp
+            mv default.nix.tmp default.nix
+          }
+
+          update_hash "src = fetchFromGitHub" "$hash"
+          update_hash "cargoDeps = rustPlatform.fetchCargoVendor" "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+          if nix build .#default.unwrapped.cargoDeps --no-link --accept-flake-config > /tmp/cargo.log 2>&1; then
+            echo "Cargo vendor hash unexpectedly matched placeholder" >&2
+            exit 1
+          fi
+          cargo_hash=$(awk '
+            /hash mismatch in fixed-output derivation/ { vendor = ($0 ~ /vendor-staging/) }
+            /got:/ && vendor { print $2; exit }
+          ' /tmp/cargo.log)
+          test -n "$cargo_hash"
+
+          update_hash "cargoDeps = rustPlatform.fetchCargoVendor" "$cargo_hash"
+
+          nix eval .#default.drvPath --no-pure-eval --accept-flake-config > /dev/null
 
           git diff -- default.nix
 
@@ -87,7 +126,7 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' && inputs.force) || steps.upstream.outputs.rev != steps.current.outputs.rev || steps.upstream.outputs.version != steps.current.outputs.version
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ secrets.UPDATE_TOKEN }}
+          token: ${{ secrets.UPDATE_TOKEN || github.token }}
           base: ${{ github.event.repository.default_branch }}
           branch: update/exdesktop
           delete-branch: true

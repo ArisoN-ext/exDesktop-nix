@@ -1,8 +1,8 @@
 {
   nixConfig = {
-    extra-substituters = [ "https://freshgram-nix.cachix.org" ];
+    extra-substituters = [ "https://exdesktop-nix.cachix.org" ];
     extra-trusted-public-keys = [
-      "freshgram-nix.cachix.org-1:ecq4K1oaPvsfhbdVsaU8lp6jpCzGID3obEWF2wpfqZE="
+      "exdesktop-nix.cachix.org-1:exba0YscrHfwNMaKsjbnlum0V9Yi2XrAvLG4uja+VRE="
     ];
   };
 
@@ -14,7 +14,6 @@
       systems = [
         "x86_64-linux"
         "aarch64-linux"
-        "aarch64-darwin"
       ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: nixpkgs.legacyPackages.${system};
