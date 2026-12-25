@@ -115,13 +115,13 @@ let
 
   unwrapped = stdenv.mkDerivation (finalAttrs: {
     pname = "exDesktop-unwrapped";
-    version = "7.5.3.1";
+    version = "7.5.4.1";
 
     src = fetchFromGitHub {
       owner = "metawka";
       repo = "exDesktop";
-      rev = "6f975dd42b03b012fa8c62be7e5ca176c907331a";
-      hash = "sha256-nFVggAP4Np5MoulEjXTgefxyjteLggKRzpTWRyvQZKM=";
+      rev = "28efb4c51f2f4714019fcc1b35d17548bdaba5a7";
+      hash = "sha256-pesclEv54Mw2eFiXKoLquZO7wSTyzLsSCUYlmy7y/Uo=";
       fetchSubmodules = true;
     };
 
@@ -134,7 +134,7 @@ let
         src
         cargoRoot
         ;
-      hash = "sha256-NAjFvRuwebJ3sWVNhnEfyzBa3i8MTFG3lHJ7f3Keqb4=";
+      hash = "sha256-LTUfEx0W4Zse7n8Yuvo6M8xz1qaw138JEifl5MsBbfI=";
     };
 
     nativeBuildInputs = [
